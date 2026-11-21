@@ -11,7 +11,6 @@ data class ProcessScope(val processName: String, val uid: Int)
  * and atomically swap the reference.
  */
 data class DaemonState(
-    // State non configurable for users
     val isDexObfuscateEnabled: Boolean = !BuildConfig.DEBUG,
     // States initialized after system services are ready
     val isCacheReady: Boolean = false,

@@ -109,6 +109,8 @@ object VectorDaemon {
     Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
     @Suppress("DEPRECATION") Looper.prepareMainLooper()
 
+    val dexObfuscate = ConfigCache.state.isDexObfuscateEnabled
+
     // Squat on the proxy service name immediately, which creates the early IPC channel of
     // FrameworkService for our Zygisk module during system_server specialization.
     SystemServerService.registerProxyService(proxyServiceName)
@@ -119,7 +121,7 @@ object VectorDaemon {
     CliSocketServer.start()
 
     // Preload Framework DEX in the background
-    scope.launch { FileSystem.getPreloadDex(ConfigCache.state.isDexObfuscateEnabled) }
+    scope.launch { FileSystem.getPreloadDex(dexObfuscate) }
 
     // Initializes system frameworks inside the daemon process
     ActivityThread.systemMain()

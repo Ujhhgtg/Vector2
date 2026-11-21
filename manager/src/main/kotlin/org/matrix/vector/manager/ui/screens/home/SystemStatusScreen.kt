@@ -95,6 +95,7 @@ fun SystemStatusScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val device = viewModel.device
     val context = LocalContext.current
+    val xposedApiProtection by viewModel.xposedApiProtection.collectAsStateWithLifecycle()
     val statusNotification by viewModel.statusNotification.collectAsStateWithLifecycle()
     val hiddenIcon by viewModel.hiddenIcon.collectAsStateWithLifecycle()
     val presence by viewModel.presence.collectAsStateWithLifecycle()
@@ -209,6 +210,15 @@ fun SystemStatusScreen(
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(4.dp))
+            }
+            item {
+                FrameworkToggle(
+                    title = stringResource(R.string.xposed_api_call_protection),
+                    subtitle = stringResource(R.string.xposed_api_call_protection_summary),
+                    checked = xposedApiProtection == true,
+                    enabled = daemonAlive && xposedApiProtection != null,
+                    onCheckedChange = viewModel::setXposedApiProtection,
+                )
             }
             item {
                 FrameworkToggle(

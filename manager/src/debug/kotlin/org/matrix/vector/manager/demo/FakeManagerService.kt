@@ -51,6 +51,7 @@ class FakeManagerService(
      * visible in the manager, which is the behaviour worth testing here.
      */
     private val baselineVersions = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var xposedApiProtection = false
 
     private fun stall() {
         if (scenario.stallMillis > 0) Thread.sleep(scenario.stallMillis)
@@ -307,6 +308,13 @@ class FakeManagerService(
 
     override fun setStatusNotificationEnabled(enabled: Boolean) {
         real?.setStatusNotificationEnabled(enabled)
+    }
+
+    override fun isXposedApiProtectionEnabled(): Boolean =
+        real?.isXposedApiProtectionEnabled ?: xposedApiProtection
+
+    override fun setXposedApiProtectionEnabled(enabled: Boolean) {
+        if (real == null) xposedApiProtection = enabled else real.setXposedApiProtectionEnabled(enabled)
     }
 
     override fun getIncludeNewApps(packageName: String?, userId: Int): Boolean =

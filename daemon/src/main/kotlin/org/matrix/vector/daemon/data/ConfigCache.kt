@@ -51,6 +51,10 @@ object ConfigCache {
   private val rebuildLock = Any()
 
   init {
+    applySqliteHelperWorkaround()
+    runCatching { PreferenceStore.isXposedApiProtectionEnabled() }
+        .onSuccess { state = state.copy(isDexObfuscateEnabled = it) }
+        .onFailure { Log.e(TAG, "Failed to read Xposed API protection preference", it) }
     VectorDaemon.scope.launch {
       for (request in cacheUpdateChannel) {
         // Guarded, because the loop *is* the mechanism. A throw escaping here ends the `for`, the
@@ -62,7 +66,6 @@ object ConfigCache {
             .onFailure { Log.e(TAG, "Cache update failed; the next request will try again", it) }
       }
     }
-    applySqliteHelperWorkaround()
   }
 
   private fun ensureCacheReady() {

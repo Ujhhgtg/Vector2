@@ -88,6 +88,8 @@
     <string name="info_not_loaded">Not loaded</string>
     <string name="info_injected">Injected</string>
     <string name="info_not_injected">Not injected</string>
+    <string name="xposed_api_call_protection">Xposed API call protection</string>
+    <string name="xposed_api_call_protection_summary">Restricts Xposed API calls from dynamically loaded module code, which may affect compatibility. Changes take effect after restarting the device.</string>
     <string name="status_notification">Status notification</string>
     <string name="status_notification_summary">A persistent notification showing that Vector is running.</string>
     <string name="force_launcher_icons">Stop apps hiding their launcher icons</string>

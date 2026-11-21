@@ -201,6 +201,9 @@ class HomeViewModel(
 
     private val _presence = MutableStateFlow(ManagerPresence())
 
+    private val _xposedApiProtection = MutableStateFlow<Boolean?>(null)
+    val xposedApiProtection: StateFlow<Boolean?> = _xposedApiProtection.asStateFlow()
+
     // True is the daemon's own default for `enable_status_notification` — PreferenceStore reads the
     // stored value `?: true` — so the switch shows what the framework is doing on a device where
     // nobody has touched it rather than reading "off" until the daemon answers. A switch that reads
@@ -508,10 +511,10 @@ class HomeViewModel(
     val frameworkUpdate: StateFlow<FrameworkUpdateState> = ServiceLocator.frameworkUpdates.state
 
     /**
-     * Re-reads both framework switches from the daemon, and is meant to be called again.
+     * Re-reads framework switches from the daemon, and is meant to be called again.
      *
      * `ServiceLocator.service` does not emit a second time while one binder stays alive, so the
-     * collect in `init` is a single shot: with no other caller, one dropped transaction pinned both
+     * collect in `init` is a single shot: with no other caller, one dropped transaction pinned the
      * switches to their seeds — and the launcher prompt to "not asked yet" — for the life of this
      * ViewModel. [refreshPresence] is the other caller, and on a launch that already has a binder
      * the earlier one, since `init` calls it before it starts collecting; it puts the retry on
@@ -523,10 +526,14 @@ class HomeViewModel(
      * single refused transaction.
      */
     private suspend fun refreshToggles() {
-        // Nothing to ask and nothing gained by asking: with no binder both reads fail without
+        // Nothing to ask and nothing gained by asking: with no binder the reads fail without
         // leaving the process, and the log fills with unreadable-toggle warnings about a framework
         // that is simply not running.
         if (!daemon.isAlive) return
+        daemon
+            .isXposedApiProtectionEnabled()
+            .onSuccess { _xposedApiProtection.value = it }
+            .onFailure { error -> logW("status: Xposed API protection toggle unread", error) }
         daemon
             .isStatusNotificationEnabled()
             .onSuccess { enabled ->
@@ -552,6 +559,15 @@ class HomeViewModel(
             .isForcedLauncherIcons()
             .onSuccess { _hiddenIcon.value = it }
             .onFailure { e -> logW("status: launcher-icon toggle unread", e) }
+    }
+
+    fun setXposedApiProtection(enabled: Boolean) {
+        viewModelScope.launch {
+            daemon
+                .setXposedApiProtectionEnabled(enabled)
+                .onSuccess { _xposedApiProtection.value = enabled }
+                .onFailure { error -> logE("framework: setting Xposed API protection failed", error) }
+        }
     }
 
     fun setStatusNotification(enabled: Boolean) {

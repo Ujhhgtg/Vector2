@@ -43,6 +43,8 @@
     <string name="info_not_loaded">未加载</string>
     <string name="info_injected">已注入</string>
     <string name="info_not_injected">未注入</string>
+    <string name="xposed_api_call_protection">Xposed API 调用保护</string>
+    <string name="xposed_api_call_protection_summary">限制动态加载的模块代码调用 Xposed API，可能影响部分模块的兼容性。更改后需重启设备。</string>
     <string name="status_notification">状态通知</string>
     <string name="status_notification_summary">一条常驻通知，用于显示 Vector 正在运行。</string>
     <string name="home_quarter_title">近期动态</string>

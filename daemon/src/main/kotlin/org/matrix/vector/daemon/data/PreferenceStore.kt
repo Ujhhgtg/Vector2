@@ -3,6 +3,7 @@ package org.matrix.vector.daemon.data
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import org.apache.commons.lang3.SerializationUtilsX
+import org.matrix.vector.daemon.BuildConfig
 
 private const val TAG = "VectorPreferenceStore"
 
@@ -84,6 +85,12 @@ object PreferenceStore {
 
     db.delete("configs", whereClause.toString(), whereArgs.toTypedArray())
   }
+
+  fun isXposedApiProtectionEnabled(): Boolean =
+      getModulePrefs("lspd", 0, "config")["enable_dex_obfuscate"] as? Boolean ?: !BuildConfig.DEBUG
+
+  fun setXposedApiProtectionEnabled(enabled: Boolean) =
+      updateModulePref("lspd", 0, "config", "enable_dex_obfuscate", enabled)
 
   fun isStatusNotificationEnabled(): Boolean =
       getModulePrefs("lspd", 0, "config")["enable_status_notification"] as? Boolean ?: true

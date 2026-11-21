@@ -569,6 +569,12 @@ object ManagerService : IManagerService.Stub() {
   }
 
 
+  override fun isXposedApiProtectionEnabled() = PreferenceStore.isXposedApiProtectionEnabled()
+
+  override fun setXposedApiProtectionEnabled(enabled: Boolean) {
+    PreferenceStore.setXposedApiProtectionEnabled(enabled)
+  }
+
   override fun isStatusNotificationEnabled() = PreferenceStore.isStatusNotificationEnabled()
 
   override fun setStatusNotificationEnabled(enable: Boolean) {

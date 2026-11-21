@@ -73,7 +73,7 @@ interface IManagerService {
      * transaction ids follow declaration order, this number is the only thing standing between a
      * mismatched pair and a call that lands on the wrong method.</p>
      */
-    const int PROTOCOL_VERSION = 3;
+    const int PROTOCOL_VERSION = 4;
 
     /**
      * Which generation of this interface the daemon implements, never below 1.
@@ -768,6 +768,12 @@ interface IManagerService {
      *         framework accepts, or the daemon is too old to answer at all
      */
     @nullable ParcelFileDescriptor getManagerApk();
+
+    /** Returns the saved Xposed API protection setting for the next boot. */
+    boolean isXposedApiProtectionEnabled();
+
+    /** Saves Xposed API protection for the next boot without changing the running framework. */
+    void setXposedApiProtectionEnabled(boolean enabled);
 
     /**
      * The daemon did not say which root implementation is installed.
