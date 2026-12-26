@@ -22,6 +22,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,14 +47,14 @@ fun SearchField(
     clearContentDescription: String = "Clear search",
     trailing: @Composable () -> Unit = {},
 ) {
-    // The field owns a TextFieldState, but the public contract stays a hoisted String so callers
-    // keep driving the query from their own ViewModels. Two one-way syncs bridge the two: each
-    // write is guarded on the values already differing, so a local edit reaches the caller and a
-    // caller-driven reset (the clear button, a tab switch) reaches the field, but neither bounces
-    // back into a loop.
     val state = rememberTextFieldState(query)
+    // The collector survives recomposition, including switches between log sources.
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { if (it != query) onQueryChange(it) }
+        snapshotFlow { state.text.toString() }.collect { text ->
+            if (text != currentQuery) currentOnQueryChange(text)
+        }
     }
     LaunchedEffect(query) {
         if (query != state.text.toString()) state.setTextAndPlaceCursorAtEnd(query)
