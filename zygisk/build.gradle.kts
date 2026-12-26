@@ -45,6 +45,7 @@ android {
     namespace = "org.matrix.vector"
 
     defaultConfig {
+        @Suppress("DEPRECATION")
         multiDexEnabled = false
         buildConfigField("int", "HostPackageUid", "${injectedPackageUid}")
         buildConfigField("String", "InjectedPackageName", """"${injectedPackageName}"""")

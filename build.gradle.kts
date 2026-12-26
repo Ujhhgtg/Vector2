@@ -3,7 +3,6 @@ import com.android.build.api.dsl.CommonExtension
 import com.android.build.gradle.api.AndroidBasePlugin
 import com.ncorti.ktfmt.gradle.tasks.KtfmtFormatTask
 import java.io.ByteArrayOutputStream
-import java.io.File
 import javax.inject.Inject
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.ValueSource
@@ -305,27 +304,14 @@ subprojects {
                         "-DPHMAP_HAVE_SSSE3=0",
                     )
 
-                // CMake 4.5 turns `import std` on for C++23 targets, but its probe resolves the std
-                // module to the host's libstdc++ and cross-compiles it for Android, which the NDK
-                // sysroot cannot satisfy. Point the synthesised std target at the NDK's own libc++
-                // module; CMake versions that do not synthesise it ignore the variable.
-                val sdkDir = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
-                val libcxxModulesJson =
-                    sdkDir
-                        ?.let { file("$it/ndk/$androidCompileNdkVersion/toolchains/llvm/prebuilt") }
-                        ?.listFiles()
-                        ?.firstOrNull(File::isDirectory)
-                        ?.resolve("lib/x86_64-unknown-linux-gnu/libc++.modules.json")
-                        ?.takeIf(File::isFile)
-
                 val args =
-                    listOfNotNull(
+                    listOf(
                         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                         "-DVECTOR_ROOT=${rootDir.absolutePath}",
+                        "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=${rootDir.absolutePath}/cmake/ndk-libcxx.cmake",
                         // Enforce 16 KB page size alignment for Android 15+ compatibility
                         "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
                         "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
-                        libcxxModulesJson?.let { "-DCMAKE_CXX_STDLIB_MODULES_JSON=$it" },
                     )
 
                 externalNativeBuild {
