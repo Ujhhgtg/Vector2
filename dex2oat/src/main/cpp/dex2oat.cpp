@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -109,6 +110,15 @@ void write_int(int fd, int val) {
 }  // namespace
 
 int main(int argc, char **argv) {
+    // exec preserves the PID and non-CLOEXEC FDs. A stale mount can make the
+    // daemon return this wrapper as "stock", otherwise each exec adds another
+    // oat-hook memfd indefinitely. Check before connecting or allocating one.
+    const char *active_pid = getenv("VECTOR_DEX2OAT_ACTIVE");
+    const std::string current_pid = std::to_string(getpid());
+    if (active_pid != nullptr && current_pid == active_pid) {
+        LOGE("Refusing recursive dex2oat wrapper execution");
+        return 1;
+    }
     LOGD("dex2oat wrapper ppid=%d", getppid());
 
     // Prepare Unix domain socket address (Abstract Namespace)
@@ -134,6 +144,15 @@ int main(int argc, char **argv) {
     read_int(sock_fd);  // Sync
     close(sock_fd);
 
+    struct stat stock_stat{}, self_stat{};
+    if (stock_fd < 0 || fstat(stock_fd, &stock_stat) != 0 ||
+        stat("/proc/self/exe", &self_stat) != 0 || !S_ISREG(stock_stat.st_mode) ||
+        (stock_stat.st_dev == self_stat.st_dev && stock_stat.st_ino == self_stat.st_ino)) {
+        LOGE("Daemon returned an invalid or recursive stock dex2oat image");
+        if (stock_fd >= 0) close(stock_fd);
+        return 1;
+    }
+
     // 2. Get liboat_hook.so FD
     sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (connect(sock_fd, reinterpret_cast<struct sockaddr *>(&sock), len)) {
@@ -157,11 +176,22 @@ int main(int argc, char **argv) {
             if (fstat(hooker_fd, &st) == 0) {
                 // Tell the kernel to copy the entire file directly to the memfd
                 off_t offset = 0;
-                sendfile(mem_fd, hooker_fd, &offset, st.st_size);
+                while (offset < st.st_size) {
+                    const auto copied = sendfile(mem_fd, hooker_fd, &offset, st.st_size - offset);
+                    if (copied < 0 && errno == EINTR) continue;
+                    if (copied <= 0) break;
+                }
 
-                // Swap the old FD with the new memfd
-                close(hooker_fd);
-                hooker_fd = mem_fd;
+                if (offset == st.st_size) {
+                    close(hooker_fd);
+                    hooker_fd = mem_fd;
+                } else {
+                    LOGE("Incomplete oat hook copy");
+                    close(mem_fd);
+                    close(hooker_fd);
+                    close(stock_fd);
+                    return 1;
+                }
             } else {
                 PLOGE("fstat failed");
                 close(mem_fd);
@@ -214,6 +244,7 @@ int main(int argc, char **argv) {
     LOGI("Executing via linker: %s executing %s", linker_path, stock_fd_path);
 
     // Perform the execution
+    setenv("VECTOR_DEX2OAT_ACTIVE", current_pid.c_str(), 1);
     execve(linker_path, const_cast<char *const *>(exec_argv.data()), environ);
 
     // If we reach here, execve failed

@@ -180,13 +180,22 @@ object Dex2OatServer {
                 }
 
             if (index != -1 && dex2oatArray[index] == null) {
+              val descriptor = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
+              val image = Os.fstat(descriptor)
+              val wrapper = Os.stat(if (is32Bit) WRAPPER32 else WRAPPER64)
+              if (image.st_dev == wrapper.st_dev && image.st_ino == wrapper.st_ino) {
+                Os.close(descriptor)
+                compatibility = DEX2OAT_MOUNT_FAILED
+                Log.e(TAG, "Refusing wrapper mounted over original compiler: $path")
+                return
+              }
               dex2oatArray[index] = path
-              fdArray[index] = Os.open(path, OsConstants.O_RDONLY, 0)
+              fdArray[index] = descriptor
               Log.i(TAG, "Detected $path -> Assigned Index $index")
             }
           }
         }
-        .onFailure { dex2oatArray[dex2oatArray.indexOf(path)] = null }
+        .onFailure { Log.e(TAG, "Cannot open original compiler $path", it) }
   }
 
   private fun notMounted(): Boolean {
@@ -210,6 +219,7 @@ object Dex2OatServer {
   }
 
   fun start() {
+    if (compatibility != DEX2OAT_OK) return
     if (notMounted()) {
       doMount(true)
       if (notMounted()) {
@@ -221,6 +231,8 @@ object Dex2OatServer {
 
     SelinuxObserver.startWatching()
     onSelinuxEvent()
+
+    Runtime.getRuntime().addShutdownHook(Thread { doMount(false) })
 
     // Run the socket accept loop in an IO coroutine
     VectorDaemon.scope.launch { runSocketLoop() }
