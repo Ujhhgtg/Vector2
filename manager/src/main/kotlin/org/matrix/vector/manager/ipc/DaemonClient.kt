@@ -207,13 +207,12 @@ class DaemonClient(private val serviceState: StateFlow<IManagerService?>) {
             ?: throw IllegalArgumentException("$packageName has no scope to read")
     }
 
-    suspend fun isXposedApiProtectionEnabled(): Result<Boolean> = runIpc {
-        it.isXposedApiProtectionEnabled
+    suspend fun isDexObfuscationDisabled(packageName: String): Result<Boolean> = runIpc {
+        it.isDexObfuscationDisabled(packageName)
     }
 
-    suspend fun setXposedApiProtectionEnabled(enabled: Boolean): Result<Unit> = runIpc {
-        it.setXposedApiProtectionEnabled(enabled)
-    }
+    suspend fun setDexObfuscationDisabled(packageName: String, disabled: Boolean): Result<Unit> =
+        runIpc { it.setDexObfuscationDisabled(packageName, disabled) }
 
     suspend fun isStatusNotificationEnabled(): Result<Boolean> = runIpc {
         it.isStatusNotificationEnabled

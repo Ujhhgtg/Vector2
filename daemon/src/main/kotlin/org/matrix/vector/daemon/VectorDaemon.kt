@@ -109,7 +109,7 @@ object VectorDaemon {
     Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
     @Suppress("DEPRECATION") Looper.prepareMainLooper()
 
-    val dexObfuscate = ConfigCache.state.isDexObfuscateEnabled
+    val dexObfuscate = ConfigCache.shouldObfuscateSystemServer()
 
     // Squat on the proxy service name immediately, which creates the early IPC channel of
     // FrameworkService for our Zygisk module during system_server specialization.

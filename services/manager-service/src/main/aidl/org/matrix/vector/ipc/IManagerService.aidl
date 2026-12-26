@@ -73,7 +73,7 @@ interface IManagerService {
      * transaction ids follow declaration order, this number is the only thing standing between a
      * mismatched pair and a call that lands on the wrong method.</p>
      */
-    const int PROTOCOL_VERSION = 4;
+    const int PROTOCOL_VERSION = 5;
 
     /**
      * Which generation of this interface the daemon implements, never below 1.
@@ -769,11 +769,11 @@ interface IManagerService {
      */
     @nullable ParcelFileDescriptor getManagerApk();
 
-    /** Returns the saved Xposed API protection setting for the next boot. */
-    boolean isXposedApiProtectionEnabled();
+    /** Whether this module asks its hosts to load the original framework DEX. */
+    boolean isDexObfuscationDisabled(String packageName);
 
-    /** Saves Xposed API protection for the next boot without changing the running framework. */
-    void setXposedApiProtectionEnabled(boolean enabled);
+    /** Applies to newly started host processes across all users of this module. */
+    void setDexObfuscationDisabled(String packageName, boolean disabled);
 
     /**
      * The daemon did not say which root implementation is installed.

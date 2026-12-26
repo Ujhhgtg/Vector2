@@ -2,22 +2,46 @@ package org.matrix.vector.daemon.data
 
 import java.nio.file.Path
 import org.matrix.vector.ipc.LoadedModule
-import org.matrix.vector.daemon.BuildConfig
 
 data class ProcessScope(val processName: String, val uid: Int)
+
+/** The same APK can run in hosts using different framework class names. */
+class CachedModule(private val obfuscated: Boolean) : LoadedModule() {
+  private var alternate: LoadedModule? = null
+
+  fun forProcess(obfuscate: Boolean): LoadedModule? {
+    if (obfuscate == obfuscated) return this
+    // Read the APK again only for the first host needing the other variant. The native
+    // obfuscator mutates its input, so each variant needs its own shared memory.
+    synchronized(this) {
+      alternate?.let { return it }
+      val otherCode = FileSystem.loadModule(apkPath, obfuscate).apkOrNull ?: return null
+      return LoadedModule().also {
+        it.packageName = packageName
+        it.apkPath = apkPath
+        it.appId = appId
+        it.versionCode = versionCode
+        it.applicationInfo = applicationInfo
+        it.service = service
+        it.code = otherCode
+        alternate = it
+      }
+    }
+  }
+}
 
 /**
  * An immutable snapshot of the Daemon's state. Any updates will generate a new copy of this class
  * and atomically swap the reference.
  */
 data class DaemonState(
-    val isDexObfuscateEnabled: Boolean = !BuildConfig.DEBUG,
+    val dexObfuscationDisabled: Set<String> = emptySet(),
     // States initialized after system services are ready
     val isCacheReady: Boolean = false,
     val managerUid: Int = -1,
     val miscPath: Path? = null,
-    val modules: Map<String, LoadedModule> = emptyMap(),
-    val scopes: Map<ProcessScope, List<LoadedModule>> = emptyMap(),
+    val modules: Map<String, CachedModule> = emptyMap(),
+    val scopes: Map<ProcessScope, List<CachedModule>> = emptyMap(),
     /**
      * Modules the user enabled that the framework could not load, and why.
      *
@@ -29,4 +53,7 @@ data class DaemonState(
      * situation needs to know.
      */
     val unloadable: Map<String, Int> = emptyMap(),
-)
+) {
+  fun shouldObfuscate(scope: ProcessScope): Boolean =
+      scopes[scope].orEmpty().none { it.packageName in dexObfuscationDisabled }
+}

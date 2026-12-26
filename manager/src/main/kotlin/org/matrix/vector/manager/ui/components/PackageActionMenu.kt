@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CodeOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Stop
@@ -206,7 +209,7 @@ fun PackageActionSheet(
         }
     }
 
-    // Deliberately not `rememberCoroutineScope()`. Every action on this sheet dismisses it before
+    // Deliberately not `rememberCoroutineScope()`. Most actions on this sheet dismiss it before
     // it starts working, and the dismissal takes this composable out of the composition — which
     // cancels the scope a composition remembered for it. The work launched into that scope then
     // dies at the first `withContext` hop inside the daemon call, before the transaction is ever
@@ -336,13 +339,7 @@ fun PackageActionSheet(
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.heightIn(min = minSheetHeight),
-        sheetState = sheetState,
-    ) {
-LocalizedOverlay {
-
+    val sheetContent: @Composable ColumnScope.() -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -390,6 +387,7 @@ LocalizedOverlay {
         Spacer(Modifier.height(4.dp))
 
         if (isModule) {
+            DexObfuscationToggle(packageName)
             ModuleUpdateSection(
                 packageName = packageName,
                 onOpenStore = onOpenStore,
@@ -603,7 +601,16 @@ LocalizedOverlay {
 
         Spacer(Modifier.height(24.dp))
     }
-}
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.heightIn(min = minSheetHeight),
+        sheetState = sheetState,
+    ) {
+        LocalizedOverlay {
+            Column(Modifier.verticalScroll(rememberScrollState()), content = sheetContent)
+        }
+    }
 }
 
 /**
@@ -708,6 +715,7 @@ private fun ActionToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     ActionDrawerItem(
         icon = icon,
@@ -716,10 +724,45 @@ private fun ActionToggleRow(
         modifier =
             Modifier.toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             ),
-        trailing = { Switch(checked = checked, onCheckedChange = null) },
+        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+    )
+}
+
+@Composable
+private fun DexObfuscationToggle(packageName: String) {
+    val daemon = ServiceLocator.daemon
+    var disabled by remember(packageName) { mutableStateOf<Boolean?>(null) }
+    var saving by remember(packageName) { mutableStateOf(false) }
+    var failed by remember(packageName) { mutableStateOf(false) }
+    LaunchedEffect(packageName) {
+        daemon
+            .isDexObfuscationDisabled(packageName)
+            .onSuccess { disabled = it }
+            .onFailure { failed = true }
+    }
+    ActionToggleRow(
+        icon = Icons.Rounded.CodeOff,
+        title = stringResource(R.string.action_disable_dex_obfuscation),
+        subtitle =
+            stringResource(
+                if (failed) R.string.action_dex_obfuscation_failed
+                else R.string.action_disable_dex_obfuscation_summary
+            ),
+        checked = disabled == true,
+        enabled = disabled != null && !saving,
+        onCheckedChange = { value ->
+            saving = true
+            ServiceLocator.appScope.launch(Dispatchers.Main) {
+                val result = daemon.setDexObfuscationDisabled(packageName, value)
+                if (result.isSuccess) disabled = value
+                failed = result.isFailure
+                saving = false
+            }
+        },
     )
 }
 

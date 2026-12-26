@@ -51,7 +51,7 @@ class FakeManagerService(
      * visible in the manager, which is the behaviour worth testing here.
      */
     private val baselineVersions = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private var xposedApiProtection = false
+    private val dexObfuscationDisabled = mutableSetOf<String>()
 
     private fun stall() {
         if (scenario.stallMillis > 0) Thread.sleep(scenario.stallMillis)
@@ -310,11 +310,13 @@ class FakeManagerService(
         real?.setStatusNotificationEnabled(enabled)
     }
 
-    override fun isXposedApiProtectionEnabled(): Boolean =
-        real?.isXposedApiProtectionEnabled ?: xposedApiProtection
+    override fun isDexObfuscationDisabled(packageName: String): Boolean =
+        real?.isDexObfuscationDisabled(packageName) ?: (packageName in dexObfuscationDisabled)
 
-    override fun setXposedApiProtectionEnabled(enabled: Boolean) {
-        if (real == null) xposedApiProtection = enabled else real.setXposedApiProtectionEnabled(enabled)
+    override fun setDexObfuscationDisabled(packageName: String, disabled: Boolean) {
+        if (real != null) return real.setDexObfuscationDisabled(packageName, disabled)
+        if (disabled) dexObfuscationDisabled.add(packageName)
+        else dexObfuscationDisabled.remove(packageName)
     }
 
     override fun getIncludeNewApps(packageName: String?, userId: Int): Boolean =

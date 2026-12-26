@@ -17,6 +17,15 @@ import org.matrix.vector.daemon.system.PER_USER_RANGE
 
 private const val TAG = "VectorInjectedModuleService"
 
+internal fun frameworkProperties(packageName: String): Long {
+  // A standalone module app has no injected framework to query. Report its own setting there.
+  val obfuscated =
+      FrameworkService.callingProcessObfuscates()
+          ?: (packageName !in ConfigCache.state.dexObfuscationDisabled)
+  val capabilities = IXposedService.PROP_CAP_SYSTEM or IXposedService.PROP_CAP_REMOTE
+  return if (obfuscated) capabilities or IXposedService.PROP_RT_API_PROTECTION else capabilities
+}
+
 /**
  * A module's service as an **injected process** sees it — this project's `IModuleService`.
  *
@@ -32,13 +41,7 @@ class InjectedModuleService(private val packageName: String) : IModuleService.St
 
   private val callbacks = ConcurrentHashMap<String, MutableSet<Subscriber>>()
 
-  override fun getFrameworkProperties(): Long {
-    var prop = IXposedService.PROP_CAP_SYSTEM or IXposedService.PROP_CAP_REMOTE
-    if (ConfigCache.state.isDexObfuscateEnabled) {
-      prop = prop or IXposedService.PROP_RT_API_PROTECTION
-    }
-    return prop
-  }
+  override fun getFrameworkProperties(): Long = frameworkProperties(packageName)
 
   override fun requestRemotePreferences(
       group: String,

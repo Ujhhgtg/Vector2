@@ -52,9 +52,9 @@ object ConfigCache {
 
   init {
     applySqliteHelperWorkaround()
-    runCatching { PreferenceStore.isXposedApiProtectionEnabled() }
-        .onSuccess { state = state.copy(isDexObfuscateEnabled = it) }
-        .onFailure { Log.e(TAG, "Failed to read Xposed API protection preference", it) }
+    runCatching { PreferenceStore.dexObfuscationDisabledModules() }
+        .onSuccess { state = state.copy(dexObfuscationDisabled = it) }
+        .onFailure { Log.e(TAG, "Failed to read module DEX preferences", it) }
     VectorDaemon.scope.launch {
       for (request in cacheUpdateChannel) {
         // Guarded, because the loop *is* the mechanism. A throw escaping here ends the `for`, the
@@ -141,6 +141,22 @@ object ConfigCache {
     return uid == state.managerUid || uid == BuildConfig.MANAGER_INJECTED_UID
   }
 
+  @Synchronized
+  fun setDexObfuscationDisabled(packageName: String, disabled: Boolean) {
+    val current = state.dexObfuscationDisabled
+    if ((packageName in current) == disabled) return
+    PreferenceStore.setDexObfuscationDisabled(packageName, disabled)
+    val updated = if (disabled) current + packageName else current - packageName
+    state = state.copy(dexObfuscationDisabled = updated)
+  }
+
+  // system_server attaches before the package manager can populate the process scope cache.
+  fun shouldObfuscateSystemServer(): Boolean {
+    val disabled = state.dexObfuscationDisabled
+    return disabled.isEmpty() ||
+        ModuleDatabase.systemServerModuleRows().none { it.packageName in disabled }
+  }
+
   fun requestCacheUpdate() {
     cacheUpdateChannel.trySend(Unit)
   }
@@ -153,7 +169,7 @@ object ConfigCache {
       Log.d(TAG, "Executing Cache Update...")
       val oldState = state
 
-      val newModules = mutableMapOf<String, LoadedModule>()
+      val newModules = mutableMapOf<String, CachedModule>()
       val newStaticScopes = mutableMapOf<String, Set<String>>()
 
       // Which users actually hold each module, which is what bounds where it may be injected.
@@ -279,10 +295,11 @@ object ConfigCache {
 
         FileSystem.readStaticScope(apkPath)?.let { newStaticScopes[pkgName] = it }
 
-        when (val loaded = FileSystem.loadModule(apkPath, state.isDexObfuscateEnabled)) {
+        val obfuscate = pkgName !in oldState.dexObfuscationDisabled
+        when (val loaded = FileSystem.loadModule(apkPath, obfuscate)) {
           is ModuleLoad.Loaded -> {
             val module =
-                LoadedModule().apply {
+                CachedModule(obfuscate).apply {
                   packageName = pkgName
                   this.apkPath = apkPath
                   // An app id, as the name says, not the uid it is read from. Every reader compares
@@ -333,12 +350,12 @@ object ConfigCache {
         }
       }
 
-      val newScopes = mutableMapOf<ProcessScope, MutableList<LoadedModule>>()
+      val newScopes = mutableMapOf<ProcessScope, MutableList<CachedModule>>()
 
       // A module can reach the same process by more than one route: self rows in two users each
       // propagate into the other's, and the scope derived below can name a process a row named as
       // well. Twice in the list is twice loaded, so every insertion goes through here.
-      fun addToScope(processName: String, uid: Int, module: LoadedModule) {
+      fun addToScope(processName: String, uid: Int, module: CachedModule) {
         val modules = newScopes.getOrPut(ProcessScope(processName, uid)) { mutableListOf() }
         if (modules.none { it === module }) modules.add(module)
       }
@@ -459,7 +476,7 @@ object ConfigCache {
     }
   }
 
-  fun getModulesForProcess(processName: String, uid: Int): List<LoadedModule> {
+  fun getModulesForProcess(processName: String, uid: Int): List<CachedModule> {
     ensureCacheReady()
     if (processName == "system_server") {
       Log.w(TAG, "Skip unexpected module queries for $processName")
@@ -490,7 +507,7 @@ object ConfigCache {
         .firstOrNull { runCatching { Os.stat(it) }.isSuccess }
   }
 
-  fun getModulesForSystemServer(): List<LoadedModule> {
+  fun getModulesForSystemServer(obfuscate: Boolean): List<LoadedModule> {
     val modules = mutableListOf<LoadedModule>()
     if (!android.os.SELinux.checkSELinuxAccess(
         "u:r:system_server:s0", "u:r:system_server:s0", "process", "execmem")) {
@@ -507,7 +524,7 @@ object ConfigCache {
             // and injecting from a null path is not something to attempt in the meantime.
             val apkPath = row.apkPath ?: return@forEach
 
-            val cached = currentState.modules[pkgName]
+            val cached = currentState.modules[pkgName]?.forProcess(obfuscate)
             if (cached != null) {
               stageNativeLibrariesFor(cached)
               modules.add(cached)
@@ -549,7 +566,7 @@ object ConfigCache {
               uid = module.appId
             }
 
-            FileSystem.loadModule(apkPath, state.isDexObfuscateEnabled).apkOrNull?.let {
+            FileSystem.loadModule(apkPath, obfuscate).apkOrNull?.let {
               module.code = it
               stageNativeLibrariesFor(module)
               modules.add(module)

@@ -201,9 +201,6 @@ class HomeViewModel(
 
     private val _presence = MutableStateFlow(ManagerPresence())
 
-    private val _xposedApiProtection = MutableStateFlow<Boolean?>(null)
-    val xposedApiProtection: StateFlow<Boolean?> = _xposedApiProtection.asStateFlow()
-
     // True is the daemon's own default for `enable_status_notification` — PreferenceStore reads the
     // stored value `?: true` — so the switch shows what the framework is doing on a device where
     // nobody has touched it rather than reading "off" until the daemon answers. A switch that reads
@@ -531,10 +528,6 @@ class HomeViewModel(
         // that is simply not running.
         if (!daemon.isAlive) return
         daemon
-            .isXposedApiProtectionEnabled()
-            .onSuccess { _xposedApiProtection.value = it }
-            .onFailure { error -> logW("status: Xposed API protection toggle unread", error) }
-        daemon
             .isStatusNotificationEnabled()
             .onSuccess { enabled ->
                 _statusNotification.value = enabled
@@ -559,15 +552,6 @@ class HomeViewModel(
             .isForcedLauncherIcons()
             .onSuccess { _hiddenIcon.value = it }
             .onFailure { e -> logW("status: launcher-icon toggle unread", e) }
-    }
-
-    fun setXposedApiProtection(enabled: Boolean) {
-        viewModelScope.launch {
-            daemon
-                .setXposedApiProtectionEnabled(enabled)
-                .onSuccess { _xposedApiProtection.value = enabled }
-                .onFailure { error -> logE("framework: setting Xposed API protection failed", error) }
-        }
     }
 
     fun setStatusNotification(enabled: Boolean) {

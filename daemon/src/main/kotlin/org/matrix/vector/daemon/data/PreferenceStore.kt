@@ -3,9 +3,8 @@ package org.matrix.vector.daemon.data
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import org.apache.commons.lang3.SerializationUtilsX
-import org.matrix.vector.daemon.BuildConfig
 
-private const val TAG = "VectorPreferenceStore"
+private const val DEX_OPT_OUT = "disable_dex_obfuscation"
 
 object PreferenceStore {
 
@@ -86,11 +85,11 @@ object PreferenceStore {
     db.delete("configs", whereClause.toString(), whereArgs.toTypedArray())
   }
 
-  fun isXposedApiProtectionEnabled(): Boolean =
-      getModulePrefs("lspd", 0, "config")["enable_dex_obfuscate"] as? Boolean ?: !BuildConfig.DEBUG
+  // The manager owns these settings. Module apps can edit their own remote preferences.
+  fun dexObfuscationDisabledModules(): Set<String> = getModulePrefs("lspd", 0, DEX_OPT_OUT).keys
 
-  fun setXposedApiProtectionEnabled(enabled: Boolean) =
-      updateModulePref("lspd", 0, "config", "enable_dex_obfuscate", enabled)
+  fun setDexObfuscationDisabled(packageName: String, disabled: Boolean) =
+      updateModulePref("lspd", 0, DEX_OPT_OUT, packageName, if (disabled) true else null)
 
   fun isStatusNotificationEnabled(): Boolean =
       getModulePrefs("lspd", 0, "config")["enable_status_notification"] as? Boolean ?: true

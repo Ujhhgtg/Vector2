@@ -84,7 +84,7 @@ object FileSystem {
   val configDirPath: Path = basePath.resolve("config")
   val dbPath: File = configDirPath.resolve("modules_config.db").toFile()
 
-  @Volatile private var preloadDex: SharedMemory? = null
+  private val preloadDexes = mutableMapOf<Boolean, SharedMemory>()
 
   private val formatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneId.systemDefault())
   private val lockPath: Path = basePath.resolve("lock")
@@ -460,15 +460,14 @@ object FileSystem {
   }
 
   @Synchronized
-  fun getPreloadDex(obfuscate: Boolean): SharedMemory? {
-    if (preloadDex == null) {
+  fun getPreloadDex(obfuscate: Boolean): SharedMemory? =
       runCatching {
-            FileInputStream("framework/vector.dex").use { preloadDex = readDex(it, obfuscate) }
+            preloadDexes.getOrPut(obfuscate) {
+              FileInputStream("framework/vector.dex").use { readDex(it, obfuscate) }
+            }
           }
           .onFailure { Log.e(TAG, "Failed to load framework dex", it) }
-    }
-    return preloadDex
-  }
+          .getOrNull()
 
   fun ensureModuleFilePath(path: String?) {
     if (path == null || path.contains(File.separatorChar) || path == "." || path == "..") {

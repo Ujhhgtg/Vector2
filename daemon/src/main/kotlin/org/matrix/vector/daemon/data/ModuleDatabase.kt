@@ -412,6 +412,7 @@ object ModuleDatabase {
 
   fun removeModule(packageName: String): Boolean {
     if (packageName == "lspd") return false
+    ConfigCache.setDexObfuscationDisabled(packageName, false)
     val res =
         dbHelper.writableDatabase.delete(
             "modules", "module_pkg_name = ?", arrayOf(packageName)) > 0

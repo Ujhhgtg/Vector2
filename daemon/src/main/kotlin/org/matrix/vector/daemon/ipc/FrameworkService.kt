@@ -15,6 +15,7 @@ import org.matrix.vector.ipc.IProcessChannel
 import org.matrix.vector.ipc.IFrameworkService
 import org.matrix.vector.daemon.data.ConfigCache
 import org.matrix.vector.daemon.data.FileSystem
+import org.matrix.vector.daemon.data.ProcessScope
 import org.matrix.vector.daemon.system.FIRST_APPLICATION_UID
 import org.matrix.vector.daemon.system.PER_USER_RANGE
 import org.matrix.vector.daemon.utils.InstallerVerifier
@@ -55,6 +56,7 @@ object FrameworkService : IFrameworkService.Stub() {
       val pid: Int,
       @Volatile var loadedVersionCode: Long,
       val hotReloadable: Boolean,
+      val obfuscate: Boolean,
   ) {
     val state = AtomicInteger(HookedProcess.TARGET_STATE_UP_TO_DATE)
   }
@@ -66,6 +68,13 @@ object FrameworkService : IFrameworkService.Stub() {
 
   private class ProcessInfo(val key: ProcessKey, val processName: String, val heartBeat: IBinder) :
       IBinder.DeathRecipient {
+    val isSystemServer = key.uid == Process.SYSTEM_UID && processName == "system"
+    // One process loads one framework. Pin its class names across the separate DEX, map,
+    // module list and hot reload transactions, even if a setting changes in between.
+    val obfuscate =
+        if (isSystemServer) ConfigCache.shouldObfuscateSystemServer()
+        else ConfigCache.state.shouldObfuscate(ProcessScope(processName, key.uid))
+
     val targetIds = ConcurrentHashMap<String, Long>()
 
     @Volatile var hotReloadBinder: IProcessChannel? = null
@@ -96,6 +105,7 @@ object FrameworkService : IFrameworkService.Stub() {
                 loadedVersionCode = module.versionCode,
                 // Hot reload is specified only for modules with exactly one Java entry class.
                 hotReloadable = module.code.moduleClassNames.size == 1,
+                obfuscate = info.obfuscate,
             )
         id
       }
@@ -221,17 +231,21 @@ object FrameworkService : IFrameworkService.Stub() {
     Log.d(TAG, "Process channel attached for ${info.processName} (pid=${info.key.pid})")
   }
 
+  fun callingProcessObfuscates(): Boolean? =
+      processes[ProcessKey(getCallingUid(), getCallingPid())]?.obfuscate
+
   override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
     when (code) {
       DEX_TRANSACTION_CODE -> {
-        val shm = FileSystem.getPreloadDex(ConfigCache.state.isDexObfuscateEnabled) ?: return false
+        // The early system_server proxy can request the framework without registering a host.
+        val shm = FileSystem.getPreloadDex(callingProcessObfuscates() ?: true) ?: return false
         reply?.writeNoException()
         reply?.let { shm.writeToParcel(it, 0) }
         reply?.writeLong(shm.size.toLong())
         return true
       }
       OBFUSCATION_MAP_TRANSACTION_CODE -> {
-        val obfuscation = ConfigCache.state.isDexObfuscateEnabled
+        val obfuscation = callingProcessObfuscates() ?: true
         val signatures = ObfuscationManager.getSignatures()
         reply?.writeNoException()
         reply?.writeInt(signatures.size * 2)
@@ -267,13 +281,14 @@ object FrameworkService : IFrameworkService.Stub() {
 
   private fun getAllModules(): List<LoadedModule> {
     val info = ensureRegistered()
-    if (info.key.uid == Process.SYSTEM_UID && info.processName == "system") {
-      return ConfigCache.getModulesForSystemServer()
+    if (info.isSystemServer) {
+      return ConfigCache.getModulesForSystemServer(info.obfuscate)
     }
     if (ManagerService.isRunningManager(getCallingPid(), info.key.uid)) {
       return emptyList()
     }
     return ConfigCache.getModulesForProcess(info.processName, info.key.uid)
+        .mapNotNull { it.forProcess(info.obfuscate) }
   }
 
   override fun getModules() =

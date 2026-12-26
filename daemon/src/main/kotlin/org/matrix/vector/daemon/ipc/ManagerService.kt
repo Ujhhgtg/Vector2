@@ -568,12 +568,11 @@ object ManagerService : IManagerService.Stub() {
     FileSystem.getLogs(zipFd)
   }
 
+  override fun isDexObfuscationDisabled(packageName: String) =
+      packageName in ConfigCache.state.dexObfuscationDisabled
 
-  override fun isXposedApiProtectionEnabled() = PreferenceStore.isXposedApiProtectionEnabled()
-
-  override fun setXposedApiProtectionEnabled(enabled: Boolean) {
-    PreferenceStore.setXposedApiProtectionEnabled(enabled)
-  }
+  override fun setDexObfuscationDisabled(packageName: String, disabled: Boolean) =
+      ConfigCache.setDexObfuscationDisabled(packageName, disabled)
 
   override fun isStatusNotificationEnabled() = PreferenceStore.isStatusNotificationEnabled()
 
